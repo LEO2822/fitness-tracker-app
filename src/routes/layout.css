@@ -357,6 +357,7 @@ main.split .split-main {
 	min-width: 0;
 	min-height: 0;
 	background: var(--bg);
+	border-radius: 16px;
 	overflow: hidden;
 }
 main.split .split-main .topnav {
@@ -399,6 +400,7 @@ main.split .split-aside {
 	display: flex;
 	min-width: 0;
 	min-height: 0;
+	border-radius: 16px;
 	overflow: hidden;
 }
 .coach-panel {
@@ -409,6 +411,7 @@ main.split .split-aside {
 	height: 100%;
 	max-height: 100%;
 	background: var(--bg);
+	border-radius: inherit;
 	overflow: hidden;
 }
 .coach-panel-head {
@@ -461,14 +464,18 @@ main.split .split-aside {
 	border-right: 0;
 	border-bottom: 0;
 	border-top: 1px solid var(--fg-20);
+	border-radius: 14px;
 	flex-shrink: 0;
+	overflow: hidden;
 }
 .coach-panel-composer input {
 	padding: 12px 14px;
+	border-radius: 14px 0 0 14px;
 	font-size: 14px;
 }
 .coach-panel-composer button {
 	padding: 0 18px;
+	border-radius: 0 14px 14px 0;
 	font-size: 12px;
 }
 @media (max-width: 1024px) {
