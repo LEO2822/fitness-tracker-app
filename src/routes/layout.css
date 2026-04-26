@@ -332,33 +332,57 @@ main {
 	flex: 1;
 }
 
+.shell-split {
+	height: 100vh;
+	min-height: 0;
+	overflow: hidden;
+}
 main.split {
-	max-width: 1600px;
+	max-width: none;
+	width: 100%;
+	margin: 0;
+	padding: 0;
+	height: 100vh;
 	display: grid;
 	grid-template-columns: 70% 30%;
-	gap: 32px;
-	align-items: start;
+	gap: 0;
+	align-items: stretch;
 }
 main.split .split-main {
+	display: flex;
+	flex-direction: column;
 	min-width: 0;
+	min-height: 0;
+	border-right: 1px solid var(--fg-10);
+}
+main.split .split-main .topnav {
+	position: static;
+	flex-shrink: 0;
+}
+main.split .split-main-scroll {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	padding: 32px var(--pad-x) 40px;
 }
 main.split .split-aside {
+	display: flex;
 	min-width: 0;
-	position: sticky;
-	top: 96px;
-	max-height: calc(100vh - 128px);
+	min-height: 0;
 }
 .coach-panel {
 	display: flex;
 	flex-direction: column;
-	border: 1px solid var(--fg-10);
+	flex: 1;
+	height: 100vh;
+	max-height: 100vh;
 	background: var(--bg);
-	max-height: calc(100vh - 128px);
 	overflow: hidden;
 }
 .coach-panel-head {
 	padding: 16px 20px 12px;
 	border-bottom: 1px solid var(--fg-10);
+	flex-shrink: 0;
 }
 .coach-panel-title {
 	font-family: var(--mono);
@@ -383,9 +407,9 @@ main.split .split-aside {
 }
 .coach-panel-chat {
 	flex: 1;
+	min-height: 0;
 	overflow-y: auto;
 	padding: 16px 20px;
-	min-height: 200px;
 }
 .coach-panel-chat .msg {
 	max-width: 100%;
@@ -397,6 +421,7 @@ main.split .split-aside {
 .coach-panel-chips {
 	padding: 12px 20px;
 	border-top: 1px solid var(--fg-10);
+	flex-shrink: 0;
 }
 .coach-panel-composer {
 	margin: 0;
@@ -404,6 +429,7 @@ main.split .split-aside {
 	border-right: 0;
 	border-bottom: 0;
 	border-top: 1px solid var(--fg-20);
+	flex-shrink: 0;
 }
 .coach-panel-composer input {
 	padding: 12px 14px;
@@ -414,16 +440,33 @@ main.split .split-aside {
 	font-size: 12px;
 }
 @media (max-width: 1024px) {
+	.shell-split {
+		height: auto;
+		min-height: 100vh;
+		overflow: visible;
+	}
 	main.split {
 		grid-template-columns: 1fr;
-		gap: 24px;
+		gap: 0;
+		height: auto;
+	}
+	main.split .split-main {
+		border-right: 0;
+	}
+	main.split .split-main .topnav {
+		position: sticky;
+		top: 0;
+	}
+	main.split .split-main-scroll {
+		overflow-y: visible;
+		min-height: 0;
 	}
 	main.split .split-aside {
-		position: static;
-		max-height: none;
+		border-top: 1px solid var(--fg-10);
 	}
 	.coach-panel {
-		max-height: 70vh;
+		height: auto;
+		max-height: 80vh;
 	}
 }
 

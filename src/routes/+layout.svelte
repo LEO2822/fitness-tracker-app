@@ -35,16 +35,18 @@
 		<Footer />
 	</div>
 {:else}
-	<div class="shell">
-		<Topnav />
+	<div class="shell shell-split">
 		<main class="split">
 			<div class="split-main">
-				{@render children()}
+				<Topnav />
+				<div class="split-main-scroll">
+					{@render children()}
+					<Footer />
+				</div>
 			</div>
 			<div class="split-aside">
 				<CoachPanel />
 			</div>
 		</main>
-		<Footer />
 	</div>
 {/if}
