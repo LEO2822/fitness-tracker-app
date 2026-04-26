@@ -68,24 +68,18 @@
 	}
 </script>
 
-<div class="stack-lg">
-	<div class="page-head">
-		<div>
-			<div class="meta">AI COACH</div>
-			<h1 class="display">Coach.</h1>
-			<div class="muted" style="margin-top: 12px; max-width: 560px">
-				Specific, grounded advice based on your last 14 days. Not a doctor — never has been, never
-				will be.
-			</div>
-		</div>
-		<div class="kv">
-			<div>LEVEL <b>{profile?.level ?? '—'}</b></div>
+<aside class="coach-panel">
+	<div class="coach-panel-head">
+		<div class="meta">AI COACH</div>
+		<h2 class="coach-panel-title">Coach.</h2>
+		<div class="kv coach-panel-kv">
+			<div>LVL <b>{profile?.level ?? '—'}</b></div>
 			<div>GOAL <b>{goalLabel}</b></div>
-			<div>14D <b>{sessionCount} SESS</b></div>
+			<div>14D <b>{sessionCount}</b></div>
 		</div>
 	</div>
 
-	<div bind:this={scroller} class="chat" style="min-height: 320px">
+	<div bind:this={scroller} class="chat coach-panel-chat">
 		{#if history.length === 0 && !pending}
 			<div class="msg coach">
 				<div class="who">Coach</div>
@@ -121,7 +115,7 @@
 	</div>
 
 	{#if chips.length > 0}
-		<div>
+		<div class="coach-panel-chips">
 			<div class="mono upper dim" style="font-size: 11px; letter-spacing: 1px; margin-bottom: 8px">
 				Suggested
 			</div>
@@ -133,13 +127,13 @@
 		</div>
 	{/if}
 
-	<form onsubmit={onSubmit} class="composer">
+	<form onsubmit={onSubmit} class="composer coach-panel-composer">
 		<input
 			type="text"
-			placeholder={profile ? 'Ask Coach anything…' : 'Set up your profile first.'}
+			placeholder={profile ? 'Ask Coach…' : 'Set up profile first.'}
 			bind:value={draft}
 			disabled={pending || !profile}
 		/>
 		<button type="submit" disabled={pending || !profile || !draft.trim()}>Send</button>
 	</form>
-</div>
+</aside>

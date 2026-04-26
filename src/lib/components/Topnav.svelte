@@ -2,15 +2,14 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 
-	type Route = '/' | '/log' | '/progress' | '/coach' | '/guardrails' | '/profile';
+	type Route = '/' | '/log' | '/progress' | '/guardrails' | '/profile';
 
 	const TABS: { id: string; route: Route; label: string; num: string }[] = [
 		{ id: 'home', route: '/', label: 'Home', num: '01' },
 		{ id: 'log', route: '/log', label: 'Log', num: '02' },
 		{ id: 'progress', route: '/progress', label: 'Progress', num: '03' },
-		{ id: 'coach', route: '/coach', label: 'Coach', num: '04' },
-		{ id: 'guardrails', route: '/guardrails', label: 'Guardrails', num: '05' },
-		{ id: 'profile', route: '/profile', label: 'Profile', num: '06' }
+		{ id: 'guardrails', route: '/guardrails', label: 'Guardrails', num: '04' },
+		{ id: 'profile', route: '/profile', label: 'Profile', num: '05' }
 	];
 
 	function isActive(route: Route, pathname: string): boolean {

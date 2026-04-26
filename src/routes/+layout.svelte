@@ -1,6 +1,7 @@
 <script lang="ts">
 	import './layout.css';
 	import favicon from '$lib/assets/favicon.svg';
+	import CoachPanel from '$lib/components/CoachPanel.svelte';
 	import EthicsModal from '$lib/components/EthicsModal.svelte';
 	import Footer from '$lib/components/Footer.svelte';
 	import ProfileSetup from '$lib/components/ProfileSetup.svelte';
@@ -36,8 +37,13 @@
 {:else}
 	<div class="shell">
 		<Topnav />
-		<main>
-			{@render children()}
+		<main class="split">
+			<div class="split-main">
+				{@render children()}
+			</div>
+			<div class="split-aside">
+				<CoachPanel />
+			</div>
 		</main>
 		<Footer />
 	</div>
