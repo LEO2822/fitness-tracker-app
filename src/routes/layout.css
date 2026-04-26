@@ -365,6 +365,32 @@ main.split .split-main-scroll {
 	overflow-y: auto;
 	padding: 32px var(--pad-x) 40px;
 }
+
+* {
+	scrollbar-width: thin;
+	scrollbar-color: transparent transparent;
+}
+*:hover {
+	scrollbar-color: var(--fg-10) transparent;
+}
+*::-webkit-scrollbar {
+	width: 2px;
+	height: 2px;
+}
+*::-webkit-scrollbar-track {
+	background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+	background: transparent;
+	border-radius: 1px;
+	transition: background 0.2s ease;
+}
+*:hover::-webkit-scrollbar-thumb {
+	background: var(--fg-10);
+}
+*::-webkit-scrollbar-thumb:hover {
+	background: var(--fg-30);
+}
 main.split .split-aside {
 	display: flex;
 	min-width: 0;
