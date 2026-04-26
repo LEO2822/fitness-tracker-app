@@ -3,7 +3,7 @@
 @plugin '@tailwindcss/typography';
 
 :root {
-	--bg: #1f2228;
+	--bg: #000000;
 	--fg: #ffffff;
 	--fg-70: rgba(255, 255, 255, 0.7);
 	--fg-50: rgba(255, 255, 255, 0.5);
@@ -11,12 +11,13 @@
 	--fg-20: rgba(255, 255, 255, 0.2);
 	--fg-10: rgba(255, 255, 255, 0.1);
 	--fg-08: rgba(255, 255, 255, 0.08);
-	--fg-05: rgba(255, 255, 255, 0.05);
-	--fg-03: rgba(255, 255, 255, 0.03);
+	--fg-05: transparent;
+	--fg-03: transparent;
 	--ring: rgba(59, 130, 246, 0.5);
 	--mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 	--sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
 	--pad-x: clamp(16px, 4vw, 48px);
+	color-scheme: dark;
 }
 
 * {
@@ -451,7 +452,7 @@ h3.sub {
 .scrim {
 	position: fixed;
 	inset: 0;
-	background: rgba(15, 17, 20, 0.85);
+	background: rgba(0, 0, 0, 0.85);
 	backdrop-filter: blur(2px);
 	z-index: 80;
 	display: flex;
