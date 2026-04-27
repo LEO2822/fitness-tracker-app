@@ -1,12 +1,22 @@
-from collections.abc import AsyncIterator
+import asyncio
+from collections.abc import AsyncGenerator
 
 from pydantic_ai import Agent
 from pydantic_ai.models.google import GoogleModel
 from pydantic_ai.providers.google import GoogleProvider
 
-from coach_backend.models import CoachOutput, CoachRequest
+from coach_backend.models import CoachOutput, CoachRequest, SafetyStatus
 from coach_backend.safety import DISCLAIMER, post_check, safety_fallback
 from coach_backend.settings import Settings
+
+
+async def safety_check_async(text: str) -> SafetyStatus:
+    """Run the sync regex-based safety check on a worker thread.
+
+    Keeps the FastAPI event loop unblocked when the check is invoked
+    from streaming hot paths or concurrent endpoints.
+    """
+    return await asyncio.to_thread(post_check, text)
 
 
 class MissingGeminiApiKey(RuntimeError):
@@ -30,8 +40,10 @@ class CoachService:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
 
-    async def stream_outputs(self, request: CoachRequest) -> AsyncIterator[CoachOutput]:
-        input_safety = post_check(request.user_message)
+    async def stream_outputs(
+        self, request: CoachRequest
+    ) -> AsyncGenerator[CoachOutput, None]:
+        input_safety = await safety_check_async(request.user_message)
         if not input_safety.safe:
             yield safety_fallback(input_safety.reason or "unsafe-request")
             return
@@ -47,7 +59,7 @@ class CoachService:
 
         async with agent.run_stream(self._build_prompt(request)) as result:
             async for output in result.stream_output(debounce_by=None):
-                output_safety = post_check(output.reply)
+                output_safety = await safety_check_async(output.reply)
                 if not output_safety.safe:
                     yield safety_fallback(output_safety.reason or "unsafe-response")
                     return

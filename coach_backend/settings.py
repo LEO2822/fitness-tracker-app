@@ -15,6 +15,7 @@ class Settings(BaseSettings):
         "http://localhost:4173,"
         "http://127.0.0.1:4173"
     )
+    database_url: str = "sqlite+aiosqlite:///./data/coach.db"
 
     @computed_field
     @property

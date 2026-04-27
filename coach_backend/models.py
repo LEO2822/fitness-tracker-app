@@ -41,6 +41,9 @@ class CoachRequest(BaseModel):
     activities: list[Activity] = Field(default_factory=list, max_length=120)
     history: list[ChatMessage] = Field(default_factory=list, max_length=24)
     user_message: str = Field(min_length=1, max_length=1200, alias="userMessage")
+    conversation_id: str | None = Field(
+        default=None, max_length=64, alias="conversationId"
+    )
 
 
 class SafetyStatus(BaseModel):
@@ -69,3 +72,31 @@ class CoachStreamEvent(BaseModel):
 
 class SafetyCheckRequest(BaseModel):
     text: str = Field(min_length=1, max_length=5000)
+
+
+class ConversationCreate(BaseModel):
+    title: str | None = Field(default=None, max_length=200)
+
+
+class ConversationOut(BaseModel):
+    id: str
+    title: str | None
+    created_at: str = Field(alias="createdAt")
+    updated_at: str = Field(alias="updatedAt")
+
+    model_config = {"populate_by_name": True}
+
+
+class MessageCreate(BaseModel):
+    role: ChatRole
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class MessageOut(BaseModel):
+    id: str
+    conversation_id: str = Field(alias="conversationId")
+    role: ChatRole
+    content: str
+    created_at: str = Field(alias="createdAt")
+
+    model_config = {"populate_by_name": True}

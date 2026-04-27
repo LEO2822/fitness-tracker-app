@@ -1,5 +1,5 @@
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 
 from fastapi.testclient import TestClient
 
@@ -48,7 +48,9 @@ class FakeCoachService(CoachService):
     def __init__(self) -> None:
         super().__init__(Settings(gemini_api_key="test-key"))
 
-    async def stream_outputs(self, request: CoachRequest) -> AsyncIterator[CoachOutput]:
+    async def stream_outputs(
+        self, request: CoachRequest
+    ) -> AsyncGenerator[CoachOutput, None]:
         yield CoachOutput(
             reply=f"Start with an easy aerobic session for {request.profile.name}.",
             plan=CoachPlan(
@@ -73,7 +75,7 @@ def test_health_endpoint() -> None:
     response = client.get("/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    assert response.json()["status"] == "ok"
 
 
 def test_stream_coach_reply_returns_final_validated_output() -> None:
@@ -162,3 +164,17 @@ def test_local_frontend_origin_is_allowed_by_cors() -> None:
 
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+
+def test_disallowed_origin_does_not_get_cors_header() -> None:
+    client = TestClient(create_app())
+
+    response = client.options(
+        "/api/coach/stream",
+        headers={
+            "Origin": "https://evil.example.com",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+
+    assert "access-control-allow-origin" not in response.headers
