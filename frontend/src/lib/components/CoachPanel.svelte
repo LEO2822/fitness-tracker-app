@@ -15,6 +15,7 @@
 	let pending = $state(false);
 	let draft = $state('');
 	let scroller: HTMLDivElement | null = $state(null);
+	let currentController: AbortController | null = null;
 
 	const profile = $derived(store.state.profile);
 	const activities = $derived(store.state.activities);
@@ -23,11 +24,23 @@
 	);
 	const sessionCount = $derived(last14Days(activities).length);
 
+	$effect(() => {
+		return () => {
+			if (currentController) {
+				currentController.abort();
+				currentController = null;
+			}
+		};
+	});
+
 	async function send(text?: string) {
 		const t = (text ?? draft).trim();
 		if (!t || pending || !profile) return;
 		draft = '';
 		pending = true;
+		if (currentController) currentController.abort();
+		const controller = new AbortController();
+		currentController = controller;
 		const priorHistory = history;
 		const userMsg: ChatMsg = { role: 'user', content: t };
 		history = [...history, userMsg, { role: 'coach', content: '' }];
@@ -35,12 +48,15 @@
 		scrollToBottom();
 
 		try {
-			for await (const event of askCoachStream({
-				profile,
-				activities,
-				history: priorHistory,
-				userMessage: t
-			})) {
+			for await (const event of askCoachStream(
+				{
+					profile,
+					activities,
+					history: priorHistory,
+					userMessage: t
+				},
+				{ signal: controller.signal }
+			)) {
 				if (event.type === 'error') throw new Error(event.message);
 				if (event.output) {
 					applyCoachOutput(event.output);
@@ -49,6 +65,7 @@
 				}
 			}
 		} catch (error) {
+			if (controller.signal.aborted) return;
 			const message =
 				error instanceof Error && error.message ? error.message : 'Try again in a moment.';
 			history = [
@@ -60,6 +77,7 @@
 				}
 			];
 		} finally {
+			if (currentController === controller) currentController = null;
 			pending = false;
 			await tick();
 			scrollToBottom();

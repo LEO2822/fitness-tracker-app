@@ -1,6 +1,10 @@
 <script lang="ts">
 	import './layout.css';
+	import { env } from '$env/dynamic/public';
 	import favicon from '$lib/assets/favicon.svg';
+	import { createBackendProbe } from '$lib/backend.svelte';
+	import BackendLoading from '$lib/components/BackendLoading.svelte';
+	import BackendOffline from '$lib/components/BackendOffline.svelte';
 	import CoachPanel from '$lib/components/CoachPanel.svelte';
 	import EthicsModal from '$lib/components/EthicsModal.svelte';
 	import Footer from '$lib/components/Footer.svelte';
@@ -10,11 +14,39 @@
 	import { store } from '$lib/store.svelte';
 
 	let { children } = $props();
+
+	const apiBase = env.PUBLIC_API_BASE_URL || 'http://localhost:8000';
+	const backend = createBackendProbe({
+		url: `${apiBase}/health`,
+		timeoutMs: 3000,
+		pollIntervalMs: 5000
+	});
+
+	$effect(() => {
+		void backend.start();
+		return () => backend.stop();
+	});
 </script>
 
 <svelte:head><link rel="icon" href={favicon} /></svelte:head>
 
-{#if !store.state.onboarded}
+{#if backend.state === 'loading'}
+	<div class="shell">
+		<Topnav />
+		<main>
+			<BackendLoading />
+		</main>
+		<Footer />
+	</div>
+{:else if backend.state === 'offline'}
+	<div class="shell">
+		<Topnav />
+		<main>
+			<BackendOffline onretry={() => void backend.retry()} />
+		</main>
+		<Footer />
+	</div>
+{:else if !store.state.onboarded}
 	<EthicsModal onaccept={() => store.acceptEthics()} />
 {:else if !store.state.profile}
 	<div class="shell">

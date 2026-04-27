@@ -29,13 +29,21 @@ export interface CoachStreamEvent {
 
 const API_BASE_URL = env.PUBLIC_API_BASE_URL || 'http://localhost:8000';
 
-export async function postCheck(text: string): Promise<{ ok: boolean; why?: string }> {
+export interface FetchOptions {
+	signal?: AbortSignal;
+}
+
+export async function postCheck(
+	text: string,
+	options: FetchOptions = {}
+): Promise<{ ok: boolean; why?: string }> {
 	const response = await fetch(`${API_BASE_URL}/api/coach/safety-check`, {
 		method: 'POST',
 		headers: {
 			'Content-Type': 'application/json'
 		},
-		body: JSON.stringify({ text })
+		body: JSON.stringify({ text }),
+		signal: options.signal
 	});
 
 	if (!response.ok) {
@@ -46,7 +54,10 @@ export async function postCheck(text: string): Promise<{ ok: boolean; why?: stri
 	return { ok: result.safe, why: result.reason };
 }
 
-export async function* askCoachStream(args: AskCoachArgs): AsyncGenerator<CoachStreamEvent> {
+export async function* askCoachStream(
+	args: AskCoachArgs,
+	options: FetchOptions = {}
+): AsyncGenerator<CoachStreamEvent> {
 	const response = await fetch(`${API_BASE_URL}/api/coach/stream`, {
 		method: 'POST',
 		headers: {
@@ -58,7 +69,8 @@ export async function* askCoachStream(args: AskCoachArgs): AsyncGenerator<CoachS
 			activities: args.activities,
 			history: args.history.map(({ role, content }) => ({ role, content })),
 			userMessage: args.userMessage
-		})
+		}),
+		signal: options.signal
 	});
 
 	if (!response.ok || !response.body) {
@@ -69,22 +81,26 @@ export async function* askCoachStream(args: AskCoachArgs): AsyncGenerator<CoachS
 	const decoder = new TextDecoder();
 	let buffer = '';
 
-	while (true) {
-		const { value, done } = await reader.read();
-		buffer += decoder.decode(value, { stream: !done });
-		const parts = buffer.split('\n\n');
-		buffer = parts.pop() ?? '';
+	try {
+		while (true) {
+			const { value, done } = await reader.read();
+			buffer += decoder.decode(value, { stream: !done });
+			const parts = buffer.split('\n\n');
+			buffer = parts.pop() ?? '';
 
-		for (const part of parts) {
-			const event = parseSseEvent(part);
-			if (event) yield event;
+			for (const part of parts) {
+				const event = parseSseEvent(part);
+				if (event) yield event;
+			}
+
+			if (done) break;
 		}
 
-		if (done) break;
+		const finalEvent = parseSseEvent(buffer);
+		if (finalEvent) yield finalEvent;
+	} finally {
+		await reader.cancel().catch(() => {});
 	}
-
-	const finalEvent = parseSseEvent(buffer);
-	if (finalEvent) yield finalEvent;
 }
 
 function parseSseEvent(block: string): CoachStreamEvent | null {
