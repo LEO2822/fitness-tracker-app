@@ -127,13 +127,15 @@
 		</div>
 	{/if}
 
-	<form onsubmit={onSubmit} class="composer coach-panel-composer">
+	<form onsubmit={onSubmit} class="coach-panel-composer">
 		<input
 			type="text"
 			placeholder={profile ? 'Ask Coach…' : 'Set up profile first.'}
 			bind:value={draft}
 			disabled={pending || !profile}
 		/>
-		<button type="submit" disabled={pending || !profile || !draft.trim()}>Send</button>
+		<button type="submit" aria-label="Send message" disabled={pending || !profile || !draft.trim()}>
+			<span aria-hidden="true">→</span>
+		</button>
 	</form>
 </aside>
