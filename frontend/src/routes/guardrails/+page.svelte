@@ -40,14 +40,14 @@
 
 	const DAY_MS = 86400000;
 
-	async function addRedlineDays() {
+	function addRedlineDays() {
 		const startMs = startOfDay(new Date()).getTime();
 		for (let i = 0; i < 7; i++) {
 			const d = new Date(startMs - i * DAY_MS);
 			const key = ymd(d);
 			const has5 = store.state.activities.some((a) => ymd(a.date) === key && a.intensity >= 5);
 			if (!has5) {
-				await store.addActivity({
+				store.addActivity({
 					date: d.toISOString(),
 					type: 'running',
 					description: '[demo] redline interval session',

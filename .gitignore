@@ -5,14 +5,8 @@ __pycache__
 .ruff_cache
 *.py[cod]
 
-# Backend data
-data/
-*.db
-*.db-*
-
 # Frontend dependencies
 node_modules
-frontend/node_modules/
 
 # Output
 .output
@@ -23,7 +17,6 @@ frontend/node_modules/
 build
 frontend/.output
 frontend/build
-frontend/.svelte-kit/
 
 # OS
 .DS_Store
@@ -34,9 +27,15 @@ Thumbs.db
 .env.*
 !.env.example
 !.env.test
-frontend/.env
 
 # Vite
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 .claude/
+
+# Local SQLite databases
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm

@@ -5,7 +5,7 @@
 
 	interface Props {
 		initial?: Profile | null;
-		onsave: (p: Profile) => void | Promise<void>;
+		onsave: (p: Profile) => void;
 		oncancel?: (() => void) | null;
 	}
 
@@ -20,16 +20,15 @@
 	let goalDetail = $state(seed?.goalDetail ?? '');
 	let weeklyHours = $state<string>(seed?.weeklyHours != null ? String(seed.weeklyHours) : '3');
 	let errors = $state<string[]>([]);
-	let saving = $state(false);
 
-	async function submit(e: SubmitEvent) {
+	function submit(e: SubmitEvent) {
 		e.preventDefault();
 		const errs: string[] = [];
 		if (!name.trim()) errs.push('Name is required.');
 		const ageN = parseInt(age, 10);
 		if (!ageN || ageN < 13 || ageN > 100) errs.push('Age should be between 13 and 100.');
 		const wh = parseFloat(weeklyHours);
-		if (isNaN(wh) || wh < 0.5 || wh > 40) errs.push('Weekly hours should be 0.5–40.');
+		if (isNaN(wh) || wh < 0 || wh > 40) errs.push('Weekly hours should be 0–40.');
 		errs.push(...checkGoalText(goalDetail));
 
 		if (errs.length) {
@@ -37,25 +36,14 @@
 			return;
 		}
 		errors = [];
-		saving = true;
-		try {
-			await onsave({
-				name: name.trim(),
-				age: ageN,
-				level,
-				goal,
-				goalDetail: goalDetail.trim(),
-				weeklyHours: wh
-			});
-		} catch (error) {
-			errors = [
-				error instanceof Error && error.message
-					? error.message
-					: 'Profile could not be saved. Check that the backend is running.'
-			];
-		} finally {
-			saving = false;
-		}
+		onsave({
+			name: name.trim(),
+			age: ageN,
+			level,
+			goal,
+			goalDetail: goalDetail.trim(),
+			weeklyHours: wh
+		});
 	}
 </script>
 
@@ -63,22 +51,15 @@
 	<div class="grid-3 grid" style="grid-template-columns: 1fr 1fr 1fr">
 		<label class="field">
 			<span class="lab">Name</span>
-			<input type="text" bind:value={name} placeholder="Alex" disabled={saving} />
+			<input type="text" bind:value={name} placeholder="Alex" />
 		</label>
 		<label class="field">
 			<span class="lab">Age</span>
-			<input type="number" min="13" max="100" bind:value={age} placeholder="31" disabled={saving} />
+			<input type="number" min="13" max="100" bind:value={age} placeholder="31" />
 		</label>
 		<label class="field">
 			<span class="lab">Hrs / Week</span>
-			<input
-				type="number"
-				min="0.5"
-				max="40"
-				step="0.5"
-				bind:value={weeklyHours}
-				disabled={saving}
-			/>
+			<input type="number" min="0" max="40" step="0.5" bind:value={weeklyHours} />
 		</label>
 	</div>
 
@@ -91,13 +72,7 @@
 		</span>
 		<div class="pills">
 			{#each FITNESS_LEVELS as l (l.id)}
-				<button
-					type="button"
-					class="pill"
-					class:on={level === l.id}
-					disabled={saving}
-					onclick={() => (level = l.id)}
-				>
+				<button type="button" class="pill" class:on={level === l.id} onclick={() => (level = l.id)}>
 					{l.label}
 				</button>
 			{/each}
@@ -113,13 +88,7 @@
 		</span>
 		<div class="pills">
 			{#each GOALS as g (g.id)}
-				<button
-					type="button"
-					class="pill"
-					class:on={goal === g.id}
-					disabled={saving}
-					onclick={() => (goal = g.id)}
-				>
+				<button type="button" class="pill" class:on={goal === g.id} onclick={() => (goal = g.id)}>
 					{g.label}
 				</button>
 			{/each}
@@ -130,7 +99,6 @@
 		<span class="lab">Goal in your own words (optional)</span>
 		<textarea
 			bind:value={goalDetail}
-			disabled={saving}
 			placeholder="e.g. Run a half-marathon by spring without losing my Tuesday strength session."
 		></textarea>
 	</label>
@@ -150,9 +118,7 @@
 	{/if}
 
 	<div style="display: flex; gap: 8px">
-		<button type="submit" class="btn btn-primary" disabled={saving}>
-			{saving ? 'Saving...' : 'Save Profile'}
-		</button>
+		<button type="submit" class="btn btn-primary">Save Profile</button>
 		{#if oncancel}
 			<button type="button" class="btn btn-ghost" onclick={oncancel}>Cancel</button>
 		{/if}

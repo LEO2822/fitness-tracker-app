@@ -1,147 +1,104 @@
 import { browser } from '$app/environment';
-import { apiFetch, apiJson } from './api';
-import { defaultState, ymd } from './data';
-import type { Activity, AppState, ChatMsg, CoachConversation, Profile } from './types';
+import { defaultState, makeSeedActivities, SEED_PROFILE, STORE_KEY, ymd } from './data';
+import type { Activity, AppState, Profile } from './types';
+
+function loadState(): AppState | null {
+	if (!browser) return null;
+	try {
+		const raw = localStorage.getItem(STORE_KEY);
+		if (raw) {
+			const parsed = JSON.parse(raw) as Partial<AppState>;
+			return { ...defaultState(), ...parsed } as AppState;
+		}
+	} catch {
+		/* noop */
+	}
+	return null;
+}
+
+function persist(state: AppState) {
+	if (!browser) return;
+	try {
+		localStorage.setItem(STORE_KEY, JSON.stringify(state));
+	} catch {
+		/* noop */
+	}
+}
 
 class CoachStore {
 	state = $state<AppState>(defaultState());
-	coachHistory = $state<ChatMsg[]>([]);
-	coachConversations = $state<CoachConversation[]>([]);
-	activeConversationId = $state('default');
-	ready = $state(false);
-	loading = $state(false);
-	error = $state('');
 
 	constructor() {
-		if (browser) void this.init();
-	}
-
-	async init() {
-		if (this.loading || this.ready) return;
-		this.loading = true;
-		this.error = '';
-		try {
-			this.state = await apiJson<AppState>('/api/app-state');
-			await this.refreshCoachConversations();
-			await this.selectCoachConversation(this.coachConversations[0]?.id ?? 'default');
-			this.ready = true;
-		} catch {
-			this.error = 'Backend is unavailable. Start the FastAPI server and refresh.';
-		} finally {
-			this.loading = false;
+		if (browser) {
+			const loaded = loadState();
+			if (loaded) this.state = loaded;
+			$effect.root(() => {
+				$effect(() => {
+					persist(this.state);
+				});
+			});
 		}
 	}
 
-	async acceptEthics() {
-		this.state = await this.mutate<AppState>('/api/onboarding/accept', { method: 'POST' });
+	acceptEthics() {
+		this.state.onboarded = true;
 	}
 
-	async logout() {
-		this.state = await this.mutate<AppState>('/api/session/logout', { method: 'POST' });
-		this.coachHistory = [];
-		this.coachConversations = [];
-		this.activeConversationId = 'default';
+	setProfile(p: Profile) {
+		this.state.profile = p;
 	}
 
-	async setProfile(p: Profile) {
-		const profile = await this.mutate<Profile>('/api/profile', {
-			method: 'PUT',
-			body: JSON.stringify(p)
-		});
-		this.state = { ...this.state, profile };
+	setCurrentConversationId(id: string | null) {
+		this.state.currentConversationId = id;
 	}
 
-	async addActivity(a: Omit<Activity, 'id'>) {
-		const created = await this.mutate<Activity>('/api/activities', {
-			method: 'POST',
-			body: JSON.stringify(a)
-		});
-		this.state = { ...this.state, activities: [created, ...this.state.activities] };
+	addActivity(a: Omit<Activity, 'id'> & { id?: string }) {
+		const id = a.id ?? `a-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+		this.state.activities = [{ ...a, id }, ...this.state.activities];
 	}
 
-	async updateActivity(id: string, patch: Partial<Activity>) {
-		const updated = await this.mutate<Activity>(`/api/activities/${id}`, {
-			method: 'PATCH',
-			body: JSON.stringify(patch)
-		});
-		this.state = {
-			...this.state,
-			activities: this.state.activities.map((a) => (a.id === id ? updated : a))
-		};
+	updateActivity(id: string, patch: Partial<Activity>) {
+		this.state.activities = this.state.activities.map((a) =>
+			a.id === id ? { ...a, ...patch } : a
+		);
 	}
 
-	async deleteActivity(id: string) {
-		await this.mutate<void>(`/api/activities/${id}`, { method: 'DELETE' });
-		this.state = {
-			...this.state,
-			activities: this.state.activities.filter((a) => a.id !== id)
-		};
+	deleteActivity(id: string) {
+		this.state.activities = this.state.activities.filter((a) => a.id !== id);
 	}
 
-	async loadDemo() {
-		this.state = await this.mutate<AppState>('/api/demo/load', { method: 'POST' });
+	loadDemo() {
+		this.state.profile = this.state.profile ?? { ...SEED_PROFILE };
+		this.state.activities = makeSeedActivities();
+		this.state.seeded = true;
 	}
 
-	async wipeAll() {
-		this.state = await this.mutate<AppState>('/api/data', { method: 'DELETE' });
-		this.coachHistory = [];
-		this.coachConversations = [];
-		this.activeConversationId = 'default';
-	}
-
-	async refreshCoachHistory(conversationId = this.activeConversationId) {
-		this.coachHistory = (
-			await this.mutate<ChatMsg[]>(`/api/coach/conversations/${conversationId}`)
-		).map((message) => ({
-			...message,
-			error: false
-		}));
-	}
-
-	async refreshCoachConversations() {
-		this.coachConversations = await this.mutate<CoachConversation[]>('/api/coach/conversations');
-	}
-
-	async startNewCoachChat() {
-		this.activeConversationId =
-			typeof crypto !== 'undefined' && 'randomUUID' in crypto
-				? crypto.randomUUID()
-				: `chat-${Date.now()}`;
-		this.coachHistory = [];
-	}
-
-	async selectCoachConversation(conversationId: string) {
-		this.activeConversationId = conversationId;
-		await this.refreshCoachHistory(conversationId);
-	}
-
-	async exportData() {
-		if (!browser) return;
-		const response = await apiFetch('/api/export');
-		const blob = await response.blob();
-		const url = URL.createObjectURL(blob);
-		const a = document.createElement('a');
-		a.href = url;
-		a.download = `coach-export-${ymd(new Date())}.json`;
-		document.body.appendChild(a);
-		a.click();
-		a.remove();
-		setTimeout(() => URL.revokeObjectURL(url), 1000);
-	}
-
-	private async mutate<T>(path: string, init?: RequestInit): Promise<T> {
-		this.error = '';
-		try {
-			if (init?.method === 'DELETE') {
-				const response = await apiFetch(path, init);
-				if (response.status === 204) return undefined as T;
-				return (await response.json()) as T;
+	wipeAll() {
+		this.state = defaultState();
+		if (browser) {
+			try {
+				localStorage.removeItem(STORE_KEY);
+			} catch {
+				/* noop */
 			}
-			return await apiJson<T>(path, init);
-		} catch (error) {
-			this.error =
-				error instanceof Error && error.message ? error.message : 'Backend request failed.';
-			throw error;
+		}
+	}
+
+	exportData() {
+		if (!browser) return;
+		const blob = new Blob([JSON.stringify(this.state, null, 2)], {
+			type: 'application/json'
+		});
+		const url = URL.createObjectURL(blob);
+		try {
+			const a = document.createElement('a');
+			a.href = url;
+			a.download = `coach-export-${ymd(new Date())}.json`;
+			document.body.appendChild(a);
+			a.click();
+			a.remove();
+		} finally {
+			URL.revokeObjectURL(url);
 		}
 	}
 }

@@ -1,45 +1,71 @@
+import asyncio
 import json
-from contextlib import asynccontextmanager
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator
+from datetime import datetime, timezone
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from sqlmodel import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from coach_backend.database import make_engine, run_migrations
+from coach_backend import repositories
+from coach_backend.db import get_session, get_session_or_none
+from coach_backend.db_models import Conversation, Message
 from coach_backend.models import (
-    Activity,
-    ActivityCreate,
-    ActivityUpdate,
-    AppState,
-    ChatHistoryMessage,
-    CoachConversation,
+    ChatRole,
+    CoachOutput,
     CoachRequest,
     CoachStreamEvent,
-    CoachStreamRequest,
-    ExportData,
-    Profile,
+    ConversationCreate,
+    ConversationOut,
+    MessageCreate,
+    MessageOut,
     SafetyCheckRequest,
     SafetyStatus,
-)
-from coach_backend.repository import (
-    app_state,
-    create_activity,
-    delete_activity,
-    get_summary,
-    load_demo,
-    reset_data,
-    saved_history,
-    saved_conversations,
-    set_onboarded,
-    set_summary,
-    update_activity,
-    upsert_profile,
+    TextDelta,
 )
 from coach_backend.safety import post_check
 from coach_backend.service import CoachService, MissingGeminiApiKey
 from coach_backend.settings import Settings, get_settings
+
+
+def _to_conversation_out(row: Conversation) -> ConversationOut:
+    return ConversationOut(
+        id=row.id,
+        title=row.title,
+        createdAt=row.created_at.isoformat(),
+        updatedAt=row.updated_at.isoformat(),
+    )
+
+
+def _to_message_out(row: Message) -> MessageOut:
+    role: ChatRole = "user" if row.role == "user" else "coach"
+    return MessageOut(
+        id=row.id,
+        conversationId=row.conversation_id,
+        role=role,
+        content=row.content,
+        createdAt=row.created_at.isoformat(),
+    )
+
+
+async def _probe_db() -> str:
+    """Return ``ready`` if a SELECT 1 succeeds, ``down`` otherwise."""
+    from sqlalchemy import text
+
+    from coach_backend.db import get_engine
+
+    try:
+        engine = get_engine()
+    except RuntimeError:
+        return "down"
+
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+        return "ready"
+    except Exception:
+        return "down"
 
 
 def encode_sse(event: CoachStreamEvent) -> str:
@@ -53,186 +79,208 @@ def get_coach_service(settings: Settings = Depends(get_settings)) -> CoachServic
     return CoachService(settings)
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
-    settings = settings or get_settings()
-    migrations_ready = False
+def create_app() -> FastAPI:
+    settings = get_settings()
 
-    def ensure_migrations() -> None:
-        nonlocal migrations_ready
-        if not migrations_ready:
-            run_migrations(settings)
-            migrations_ready = True
+    from contextlib import asynccontextmanager
+    from pathlib import Path
+
+    from coach_backend.db import dispose_engine, init_engine, run_migrations
 
     @asynccontextmanager
-    async def lifespan(_: FastAPI):
-        ensure_migrations()
-        yield
+    async def lifespan(_app: FastAPI):
+        url = settings.database_url
+        if url.startswith("sqlite"):
+            db_path = url.split(":///", 1)[-1]
+            Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+        run_migrations(url)
+        init_engine(url)
+        try:
+            yield
+        finally:
+            await dispose_engine()
 
     app = FastAPI(title="Fitness Tracker Coach API", lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.allowed_origins,
         allow_credentials=False,
-        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["*"],
     )
 
-    def get_db_session() -> Iterator[Session]:
-        ensure_migrations()
-        with Session(make_engine(settings.database_url)) as session:
-            yield session
-
     @app.get("/health")
     async def health() -> dict[str, str]:
-        return {"status": "ok"}
-
-    @app.get("/api/app-state", response_model=AppState)
-    async def read_app_state(session: Session = Depends(get_db_session)) -> AppState:
-        return app_state(session)
-
-    @app.post("/api/onboarding/accept", response_model=AppState)
-    async def accept_onboarding(session: Session = Depends(get_db_session)) -> AppState:
-        return set_onboarded(session)
-
-    @app.post("/api/session/logout", response_model=AppState)
-    async def logout(session: Session = Depends(get_db_session)) -> AppState:
-        return set_onboarded(session, onboarded=False)
-
-    @app.put("/api/profile", response_model=Profile)
-    async def save_profile(
-        payload: Profile, session: Session = Depends(get_db_session)
-    ) -> Profile:
-        return upsert_profile(session, payload)
-
-    @app.post("/api/activities", response_model=Activity)
-    async def save_activity(
-        payload: ActivityCreate, session: Session = Depends(get_db_session)
-    ) -> Activity:
-        return create_activity(session, payload)
-
-    @app.patch("/api/activities/{activity_id}", response_model=Activity)
-    async def patch_activity(
-        activity_id: str,
-        payload: ActivityUpdate,
-        session: Session = Depends(get_db_session),
-    ) -> Activity:
-        activity = update_activity(session, activity_id, payload)
-        if not activity:
-            raise HTTPException(status_code=404, detail="Activity not found.")
-        return activity
-
-    @app.delete("/api/activities/{activity_id}", status_code=204)
-    async def remove_activity(
-        activity_id: str, session: Session = Depends(get_db_session)
-    ) -> None:
-        if not delete_activity(session, activity_id):
-            raise HTTPException(status_code=404, detail="Activity not found.")
-
-    @app.post("/api/demo/load", response_model=AppState)
-    async def load_demo_data(session: Session = Depends(get_db_session)) -> AppState:
-        return load_demo(session)
-
-    @app.get("/api/export", response_model=ExportData)
-    async def export_data(session: Session = Depends(get_db_session)) -> ExportData:
-        return ExportData(
-            state=app_state(session),
-            coachHistory=saved_history(session, None),
-            coachSummary=get_summary(session),
-        )
-
-    @app.delete("/api/data", response_model=AppState)
-    async def delete_all_data(session: Session = Depends(get_db_session)) -> AppState:
-        return reset_data(session)
-
-    @app.get("/api/coach/history", response_model=list[ChatHistoryMessage])
-    async def coach_history(
-        session: Session = Depends(get_db_session),
-    ) -> list[ChatHistoryMessage]:
-        return saved_history(session)
-
-    @app.get("/api/coach/conversations", response_model=list[CoachConversation])
-    async def coach_conversations(
-        session: Session = Depends(get_db_session),
-    ) -> list[CoachConversation]:
-        return saved_conversations(session)
-
-    @app.get(
-        "/api/coach/conversations/{conversation_id}",
-        response_model=list[ChatHistoryMessage],
-    )
-    async def coach_conversation_history(
-        conversation_id: str,
-        session: Session = Depends(get_db_session),
-    ) -> list[ChatHistoryMessage]:
-        return saved_history(session, conversation_id)
+        return {
+            "status": "ok",
+            "db": await _probe_db(),
+            "ts": datetime.now(timezone.utc).isoformat(),
+        }
 
     @app.post("/api/coach/stream")
     async def stream_coach(
-        payload: CoachStreamRequest,
+        payload: CoachRequest,
+        request: Request,
         service: CoachService = Depends(get_coach_service),
-        session: Session = Depends(get_db_session),
+        session: AsyncSession | None = Depends(get_session_or_none),
     ) -> StreamingResponse:
+        persist = payload.conversation_id is not None and session is not None
+        if persist and session is not None and payload.conversation_id is not None:
+            convo = await repositories.get_conversation(
+                session, payload.conversation_id
+            )
+            if convo is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Conversation not found",
+                )
+            await repositories.append_message(
+                session,
+                conversation_id=payload.conversation_id,
+                role="user",
+                content=payload.user_message,
+            )
+
         async def events() -> AsyncIterator[str]:
-            last_output = None
+            last_output: CoachOutput | None = None
+            text_buf: list[str] = []
+            inner = service.stream_outputs(payload)
             try:
-                state = app_state(session)
-                conversation_id = payload.conversation_id or "default"
-                if not state.profile:
+                try:
+                    async for item in inner:
+                        if await request.is_disconnected():
+                            return
+                        if isinstance(item, TextDelta):
+                            text_buf.append(item.delta)
+                            yield encode_sse(
+                                CoachStreamEvent(type="text", delta=item.delta)
+                            )
+                        else:
+                            last_output = item
+                            yield encode_sse(
+                                CoachStreamEvent(type="partial", output=item)
+                            )
+                except MissingGeminiApiKey as exc:
+                    yield encode_sse(CoachStreamEvent(type="error", message=str(exc)))
+                    return
+                except Exception:
                     yield encode_sse(
                         CoachStreamEvent(
                             type="error",
-                            message="Set up your profile before asking Coach.",
+                            message="Coach backend could not complete the request.",
                         )
                     )
                     return
-                request = CoachRequest(
-                    profile=state.profile,
-                    activities=state.activities,
-                    history=saved_history(session, conversation_id)[-24:],
-                    userMessage=payload.user_message,
-                )
-                async for output in service.stream_outputs(
-                    request, memory_summary=get_summary(session)
-                ):
-                    last_output = output
-                    yield encode_sse(CoachStreamEvent(type="partial", output=output))
-            except MissingGeminiApiKey as exc:
-                yield encode_sse(CoachStreamEvent(type="error", message=str(exc)))
-                return
-            except Exception:
-                yield encode_sse(
-                    CoachStreamEvent(
-                        type="error",
-                        message="Coach backend could not complete the request.",
-                    )
-                )
-                return
 
-            if last_output is not None:
-                service.persist_successful_turn(
-                    session,
-                    payload.user_message,
-                    last_output,
-                    conversation_id,
-                )
-                yield encode_sse(CoachStreamEvent(type="final", output=last_output))
-                try:
-                    set_summary(
-                        session,
-                        await service.summarize_memory(
-                            app_state(session),
-                            saved_history(session, None),
-                            get_summary(session),
-                        ),
-                    )
-                except Exception:
-                    return
+                if last_output is not None and not await request.is_disconnected():
+                    yield encode_sse(CoachStreamEvent(type="final", output=last_output))
+                    if (
+                        persist
+                        and session is not None
+                        and payload.conversation_id is not None
+                    ):
+                        accumulated = "".join(text_buf).strip() or last_output.reply
+                        await repositories.append_message(
+                            session,
+                            conversation_id=payload.conversation_id,
+                            role="coach",
+                            content=accumulated,
+                        )
+                        existing = await repositories.get_conversation(
+                            session, payload.conversation_id
+                        )
+                        if existing is not None and not existing.title:
+                            try:
+                                title = await service.generate_title(
+                                    payload.user_message, accumulated
+                                )
+                            except Exception:
+                                title = None
+                            if title:
+                                await repositories.set_conversation_title(
+                                    session, payload.conversation_id, title
+                                )
+            finally:
+                await inner.aclose()
 
         return StreamingResponse(events(), media_type="text/event-stream")
 
     @app.post("/api/coach/safety-check", response_model=SafetyStatus)
     async def safety_check(payload: SafetyCheckRequest) -> SafetyStatus:
-        return post_check(payload.text)
+        return await asyncio.to_thread(post_check, payload.text)
+
+    @app.post(
+        "/api/conversations",
+        response_model=ConversationOut,
+        status_code=status.HTTP_201_CREATED,
+    )
+    async def create_conversation(
+        payload: ConversationCreate,
+        session: AsyncSession = Depends(get_session),
+    ) -> ConversationOut:
+        row = await repositories.create_conversation(session, title=payload.title)
+        return _to_conversation_out(row)
+
+    @app.get("/api/conversations", response_model=list[ConversationOut])
+    async def list_conversations(
+        limit: int = 50,
+        offset: int = 0,
+        session: AsyncSession = Depends(get_session),
+    ) -> list[ConversationOut]:
+        rows = await repositories.list_conversations(
+            session,
+            limit=max(1, min(limit, 200)),
+            offset=max(0, offset),
+        )
+        return [_to_conversation_out(r) for r in rows]
+
+    @app.post(
+        "/api/conversations/{conversation_id}/messages",
+        response_model=MessageOut,
+        status_code=status.HTTP_201_CREATED,
+    )
+    async def append_message(
+        conversation_id: str,
+        payload: MessageCreate,
+        session: AsyncSession = Depends(get_session),
+    ) -> MessageOut:
+        convo = await repositories.get_conversation(session, conversation_id)
+        if convo is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Conversation not found",
+            )
+        row = await repositories.append_message(
+            session,
+            conversation_id=conversation_id,
+            role=payload.role,
+            content=payload.content,
+        )
+        return _to_message_out(row)
+
+    @app.get(
+        "/api/conversations/{conversation_id}/messages",
+        response_model=list[MessageOut],
+    )
+    async def list_messages(
+        conversation_id: str,
+        limit: int = 50,
+        offset: int = 0,
+        session: AsyncSession = Depends(get_session),
+    ) -> list[MessageOut]:
+        convo = await repositories.get_conversation(session, conversation_id)
+        if convo is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Conversation not found",
+            )
+        rows = await repositories.list_messages(
+            session,
+            conversation_id=conversation_id,
+            limit=max(1, min(limit, 200)),
+            offset=max(0, offset),
+        )
+        return [_to_message_out(r) for r in rows]
 
     return app
 

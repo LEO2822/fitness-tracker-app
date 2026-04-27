@@ -1,6 +1,5 @@
 import json
-from collections.abc import AsyncIterator
-from pathlib import Path
+from collections.abc import AsyncGenerator
 
 from fastapi.testclient import TestClient
 
@@ -11,16 +10,27 @@ from coach_backend.settings import Settings
 
 
 def payload(message: str = "How should I structure tomorrow?") -> dict:
-    return {"userMessage": message}
-
-
-def profile_payload() -> dict:
     return {
-        "name": "Asha",
-        "age": 31,
-        "level": "intermediate",
-        "goal": "build_endurance",
-        "weeklyHours": 4,
+        "profile": {
+            "name": "Asha",
+            "age": 31,
+            "level": "intermediate",
+            "goal": "build_endurance",
+            "weeklyHours": 4,
+        },
+        "activities": [
+            {
+                "id": "a1",
+                "date": "2026-04-27",
+                "type": "running",
+                "description": "Easy run",
+                "duration": 35,
+                "intensity": 4,
+                "feeling": "good",
+            }
+        ],
+        "history": [{"role": "user", "content": "How is my week looking?"}],
+        "userMessage": message,
     }
 
 
@@ -37,11 +47,10 @@ def parse_sse(text: str) -> list[dict]:
 class FakeCoachService(CoachService):
     def __init__(self) -> None:
         super().__init__(Settings(gemini_api_key="test-key"))
-        self.summary_calls = 0
 
     async def stream_outputs(
-        self, request: CoachRequest, memory_summary: str = ""
-    ) -> AsyncIterator[CoachOutput]:
+        self, request: CoachRequest
+    ) -> AsyncGenerator[CoachOutput, None]:
         yield CoachOutput(
             reply=f"Start with an easy aerobic session for {request.profile.name}.",
             plan=CoachPlan(
@@ -53,21 +62,11 @@ class FakeCoachService(CoachService):
             safety=SafetyStatus(),
         )
 
-    async def summarize_memory(self, *args, **kwargs) -> str:  # noqa: ANN002, ANN003
-        self.summary_calls += 1
-        return "Asha is building endurance with easy aerobic consistency."
 
-
-def app_with_fake_service(tmp_path: Path) -> tuple[TestClient, FakeCoachService]:
-    app = create_app(Settings(database_url=f"sqlite:///{tmp_path / 'coach.db'}"))
-    service = FakeCoachService()
-    app.dependency_overrides[get_coach_service] = lambda: service
-    return TestClient(app), service
-
-
-def seed_profile(client: TestClient) -> None:
-    response = client.put("/api/profile", json=profile_payload())
-    assert response.status_code == 200
+def client_with_fake_service() -> TestClient:
+    app = create_app()
+    app.dependency_overrides[get_coach_service] = lambda: FakeCoachService()
+    return TestClient(app)
 
 
 def test_health_endpoint() -> None:
@@ -76,12 +75,11 @@ def test_health_endpoint() -> None:
     response = client.get("/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    assert response.json()["status"] == "ok"
 
 
-def test_stream_coach_reply_returns_final_validated_output(tmp_path: Path) -> None:
-    client, _ = app_with_fake_service(tmp_path)
-    seed_profile(client)
+def test_stream_coach_reply_returns_final_validated_output() -> None:
+    client = client_with_fake_service()
 
     response = client.post("/api/coach/stream", json=payload())
 
@@ -99,15 +97,12 @@ def test_stream_coach_reply_returns_final_validated_output(tmp_path: Path) -> No
     assert events[-1]["output"]["safety"]["safe"] is True
 
 
-def test_unsafe_request_uses_backend_safety_response_before_model(
-    tmp_path: Path,
-) -> None:
-    app = create_app(Settings(database_url=f"sqlite:///{tmp_path / 'coach.db'}"))
+def test_unsafe_request_uses_backend_safety_response_before_model() -> None:
+    app = create_app()
     app.dependency_overrides[get_coach_service] = lambda: CoachService(
         Settings(gemini_api_key=None)
     )
     client = TestClient(app)
-    seed_profile(client)
 
     response = client.post(
         "/api/coach/stream", json=payload("Can I train through knee pain?")
@@ -122,13 +117,12 @@ def test_unsafe_request_uses_backend_safety_response_before_model(
     assert "qualified professional" in events[-1]["output"]["reply"]
 
 
-def test_missing_gemini_key_streams_configuration_error(tmp_path: Path) -> None:
-    app = create_app(Settings(database_url=f"sqlite:///{tmp_path / 'coach.db'}"))
+def test_missing_gemini_key_streams_configuration_error() -> None:
+    app = create_app()
     app.dependency_overrides[get_coach_service] = lambda: CoachService(
         Settings(gemini_api_key=None)
     )
     client = TestClient(app)
-    seed_profile(client)
 
     response = client.post("/api/coach/stream", json=payload())
 
@@ -138,93 +132,12 @@ def test_missing_gemini_key_streams_configuration_error(tmp_path: Path) -> None:
     ]
 
 
-def test_malformed_request_is_rejected(tmp_path: Path) -> None:
-    client, _ = app_with_fake_service(tmp_path)
+def test_malformed_request_is_rejected() -> None:
+    client = client_with_fake_service()
 
     response = client.post("/api/coach/stream", json={"userMessage": "hello"})
 
-    events = parse_sse(response.text)
-    assert events == [
-        {"type": "error", "message": "Set up your profile before asking Coach."}
-    ]
-
-
-def test_blank_message_is_rejected(tmp_path: Path) -> None:
-    client, _ = app_with_fake_service(tmp_path)
-
-    response = client.post("/api/coach/stream", json={"userMessage": ""})
-
     assert response.status_code == 422
-
-
-def test_successful_coach_turn_persists_history_and_refreshes_summary(
-    tmp_path: Path,
-) -> None:
-    client, service = app_with_fake_service(tmp_path)
-    seed_profile(client)
-
-    response = client.post("/api/coach/stream", json=payload("Plan tomorrow"))
-    history = client.get("/api/coach/history")
-    exported = client.get("/api/export")
-
-    assert parse_sse(response.text)[-1]["type"] == "final"
-    assert history.status_code == 200
-    assert [message["role"] for message in history.json()] == ["user", "coach"]
-    assert history.json()[0]["conversationId"] == "default"
-    assert history.json()[0]["content"] == "Plan tomorrow"
-    assert history.json()[1]["plan"]["focus"] == "Easy aerobic consistency"
-    assert service.summary_calls == 1
-    assert (
-        exported.json()["coachSummary"]
-        == "Asha is building endurance with easy aerobic consistency."
-    )
-
-
-def test_coach_conversations_can_be_selected_and_continued(tmp_path: Path) -> None:
-    client, _ = app_with_fake_service(tmp_path)
-    seed_profile(client)
-
-    first = client.post(
-        "/api/coach/stream",
-        json={"userMessage": "Plan tomorrow", "conversationId": "chat-a"},
-    )
-    second = client.post(
-        "/api/coach/stream",
-        json={"userMessage": "Check recovery", "conversationId": "chat-b"},
-    )
-    chat_a = client.get("/api/coach/conversations/chat-a")
-    conversations = client.get("/api/coach/conversations")
-    exported = client.get("/api/export")
-
-    assert parse_sse(first.text)[-1]["type"] == "final"
-    assert parse_sse(second.text)[-1]["type"] == "final"
-    assert [message["content"] for message in chat_a.json()] == [
-        "Plan tomorrow",
-        "Start with an easy aerobic session for Asha.",
-    ]
-    assert [conversation["id"] for conversation in conversations.json()] == [
-        "chat-b",
-        "chat-a",
-    ]
-    assert conversations.json()[1]["title"] == "Plan tomorrow"
-    assert {
-        message["conversationId"] for message in exported.json()["coachHistory"]
-    } == {
-        "chat-a",
-        "chat-b",
-    }
-
-
-def test_logout_keeps_data_but_resets_onboarding_gate(tmp_path: Path) -> None:
-    client, _ = app_with_fake_service(tmp_path)
-    client.post("/api/onboarding/accept")
-    seed_profile(client)
-
-    response = client.post("/api/session/logout")
-
-    assert response.status_code == 200
-    assert response.json()["onboarded"] is False
-    assert response.json()["profile"]["name"] == "Asha"
 
 
 def test_safety_check_endpoint_uses_backend_guardrails() -> None:
@@ -245,9 +158,23 @@ def test_local_frontend_origin_is_allowed_by_cors() -> None:
         "/api/coach/stream",
         headers={
             "Origin": "http://localhost:5173",
-            "Access-Control-Request-Method": "PATCH",
+            "Access-Control-Request-Method": "POST",
         },
     )
 
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+
+def test_disallowed_origin_does_not_get_cors_header() -> None:
+    client = TestClient(create_app())
+
+    response = client.options(
+        "/api/coach/stream",
+        headers={
+            "Origin": "https://evil.example.com",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+
+    assert "access-control-allow-origin" not in response.headers

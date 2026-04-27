@@ -1,52 +1,62 @@
+"""ORM tables for conversation persistence."""
+
+from __future__ import annotations
+
 from datetime import datetime, timezone
 
-from sqlmodel import Field, SQLModel
+from sqlalchemy import DateTime, ForeignKey, Index, String, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from coach_backend.db import Base
 
 
-def utc_now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
 
 
-class AppMetaRecord(SQLModel, table=True):
-    id: str = Field(default="app", primary_key=True)
-    onboarded: bool = False
-    seeded: bool = False
-    coach_summary: str = ""
-    created_at: str = Field(default_factory=utc_now_iso)
-    updated_at: str = Field(default_factory=utc_now_iso)
+class Conversation(Base):
+    __tablename__ = "conversations"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    title: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=_utcnow,
+        onupdate=_utcnow,
+        nullable=False,
+    )
+
+    messages: Mapped[list[Message]] = relationship(
+        back_populates="conversation",
+        cascade="all, delete-orphan",
+        order_by="Message.created_at",
+    )
 
 
-class ProfileRecord(SQLModel, table=True):
-    id: str = Field(primary_key=True)
-    name: str
-    age: int
-    level: str
-    goal: str
-    goal_detail: str | None = None
-    weekly_hours: float
-    created_at: str = Field(default_factory=utc_now_iso)
-    updated_at: str = Field(default_factory=utc_now_iso)
+class Message(Base):
+    __tablename__ = "messages"
 
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    conversation_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("conversations.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    role: Mapped[str] = mapped_column(String(16), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
 
-class ActivityRecord(SQLModel, table=True):
-    id: str = Field(primary_key=True)
-    date: str
-    type: str
-    description: str
-    duration: int
-    intensity: int
-    feeling: str
-    created_at: str = Field(default_factory=utc_now_iso)
-    updated_at: str = Field(default_factory=utc_now_iso)
+    conversation: Mapped[Conversation] = relationship(back_populates="messages")
 
-
-class CoachMessageRecord(SQLModel, table=True):
-    id: str = Field(primary_key=True)
-    conversation_id: str = Field(default="default", index=True)
-    turn_id: str = Field(index=True)
-    role: str
-    content: str
-    plan_json: str | None = None
-    chips_json: str | None = None
-    safety_json: str | None = None
-    created_at: str = Field(default_factory=utc_now_iso, index=True)
+    __table_args__ = (
+        Index(
+            "ix_messages_conversation_created_at",
+            "conversation_id",
+            "created_at",
+        ),
+    )
