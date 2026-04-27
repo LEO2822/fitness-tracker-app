@@ -1,3 +1,11 @@
+# Python
+.venv
+__pycache__
+.pytest_cache
+.ruff_cache
+*.py[cod]
+
+# Frontend dependencies
 node_modules
 
 # Output
@@ -5,8 +13,10 @@ node_modules
 .vercel
 .netlify
 .wrangler
-/.svelte-kit
-/build
+.svelte-kit
+build
+frontend/.output
+frontend/build
 
 # OS
 .DS_Store

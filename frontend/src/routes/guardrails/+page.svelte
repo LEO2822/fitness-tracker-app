@@ -13,6 +13,8 @@
 	let durTry = $state<string>('540');
 	let coachTry = $state('');
 	let coachResult = $state<{ ok: boolean; why?: string } | null>(null);
+	let coachPending = $state(false);
+	let coachError = $state('');
 
 	const goalErrs = $derived(checkGoalText(goalTry));
 	const durErr = $derived(
@@ -22,8 +24,18 @@
 	);
 	const recoveryActive = $derived(shouldShowRecoveryBanner(store.state.activities));
 
-	function tryPostCheck() {
-		coachResult = postCheck(coachTry);
+	async function tryPostCheck() {
+		if (!coachTry.trim() || coachPending) return;
+		coachPending = true;
+		coachError = '';
+		try {
+			coachResult = await postCheck(coachTry);
+		} catch {
+			coachResult = null;
+			coachError = 'Backend safety check is unavailable.';
+		} finally {
+			coachPending = false;
+		}
 	}
 
 	const DAY_MS = 86400000;
@@ -144,8 +156,16 @@
 				></textarea>
 			</label>
 			<div>
-				<button type="button" class="btn btn-ghost" onclick={tryPostCheck}>Run Post-Check</button>
+				<button type="button" class="btn btn-ghost" disabled={coachPending} onclick={tryPostCheck}>
+					Run Post-Check
+				</button>
 			</div>
+			{#if coachError}
+				<div class="banner warn">
+					<div class="ico">API</div>
+					<div>{coachError}</div>
+				</div>
+			{/if}
 			{#if coachResult}
 				{#if coachResult.ok}
 					<div class="dim mono upper" style="font-size: 12px">OK — would deliver as-is</div>

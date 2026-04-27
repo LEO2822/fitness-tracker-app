@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import CoachMessage from '$lib/components/CoachMessage.svelte';
-	import { DISCLAIMER, askCoach } from '$lib/coach';
+	import { DISCLAIMER, askCoachStream, type CoachOutput } from '$lib/coach';
 	import { GOALS, last14Days } from '$lib/data';
 	import { store } from '$lib/store.svelte';
 	import type { ChatMsg } from '$lib/types';
@@ -28,26 +28,34 @@
 		if (!t || pending || !profile) return;
 		draft = '';
 		pending = true;
+		const priorHistory = history;
 		const userMsg: ChatMsg = { role: 'user', content: t };
-		history = [...history, userMsg];
+		history = [...history, userMsg, { role: 'coach', content: '' }];
 		await tick();
 		scrollToBottom();
 
 		try {
-			const result = await askCoach({
+			for await (const event of askCoachStream({
 				profile,
 				activities,
-				history,
+				history: priorHistory,
 				userMessage: t
-			});
-			history = [...history, { role: 'coach', content: result.reply, replaced: result.replaced }];
-			if (result.chips.length) chips = result.chips;
-		} catch {
+			})) {
+				if (event.type === 'error') throw new Error(event.message);
+				if (event.output) {
+					applyCoachOutput(event.output);
+					await tick();
+					scrollToBottom();
+				}
+			}
+		} catch (error) {
+			const message =
+				error instanceof Error && error.message ? error.message : 'Try again in a moment.';
 			history = [
-				...history,
+				...history.slice(0, -1),
 				{
 					role: 'coach',
-					content: `I couldn't reach the model just now. Try again in a moment.\n\n${DISCLAIMER}`,
+					content: `I couldn't reach the model just now. ${message}\n\n${DISCLAIMER}`,
 					error: true
 				}
 			];
@@ -56,6 +64,19 @@
 			await tick();
 			scrollToBottom();
 		}
+	}
+
+	function applyCoachOutput(output: CoachOutput) {
+		history = [
+			...history.slice(0, -1),
+			{
+				role: 'coach',
+				content: output.reply,
+				plan: output.plan,
+				replaced: !output.safety.safe
+			}
+		];
+		if (output.chips.length) chips = output.chips;
 	}
 
 	function scrollToBottom() {
@@ -95,23 +116,45 @@
 				</div>
 				<div class="body">
 					{#if m.role === 'coach'}
-						<CoachMessage md={m.content} />
+						{#if m.content}
+							<CoachMessage md={m.content} />
+							{#if m.plan}
+								<div class="coach-plan">
+									<div>
+										<div class="coach-plan-label">Focus</div>
+										<p>{m.plan.focus}</p>
+									</div>
+									<div>
+										<div class="coach-plan-label">Next</div>
+										<ul>
+											{#each m.plan.next_steps as step (step)}
+												<li>{step}</li>
+											{/each}
+										</ul>
+									</div>
+									{#if m.plan.cautions.length}
+										<div>
+											<div class="coach-plan-label">Caution</div>
+											<ul>
+												{#each m.plan.cautions as caution (caution)}
+													<li>{caution}</li>
+												{/each}
+											</ul>
+										</div>
+									{/if}
+								</div>
+							{/if}
+						{:else}
+							<p class="dim mono upper" style="font-size: 12px; letter-spacing: 1px">
+								<span class="spin"></span> &nbsp; Thinking
+							</p>
+						{/if}
 					{:else}
 						<p>{m.content}</p>
 					{/if}
 				</div>
 			</div>
 		{/each}
-		{#if pending}
-			<div class="msg coach">
-				<div class="who">Coach</div>
-				<div class="body">
-					<p class="dim mono upper" style="font-size: 12px; letter-spacing: 1px">
-						<span class="spin"></span> &nbsp; Thinking
-					</p>
-				</div>
-			</div>
-		{/if}
 	</div>
 
 	{#if chips.length > 0}

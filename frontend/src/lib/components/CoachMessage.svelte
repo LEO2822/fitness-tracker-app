@@ -4,19 +4,63 @@
 	}
 	let { md }: Props = $props();
 
-	type Block = { type: 'p' | 'ul'; items: string[] };
+	type Block =
+		| { type: 'p'; text: string }
+		| { type: 'heading'; level: 2 | 3 | 4; text: string }
+		| { type: 'ul'; items: string[] };
 
 	function parseBlocks(text: string): Block[] {
 		if (!text) return [];
 		const blocks: Block[] = [];
-		const chunks = text.split(/\n{2,}/);
-		for (const c of chunks) {
-			const lines = c.split('\n');
-			const isList = lines.every((l) => /^\s*[-*]\s+/.test(l));
-			if (isList)
-				blocks.push({ type: 'ul', items: lines.map((l) => l.replace(/^\s*[-*]\s+/, '')) });
-			else blocks.push({ type: 'p', items: [c] });
+		let paragraph: string[] = [];
+		let list: string[] = [];
+
+		function flushParagraph() {
+			if (!paragraph.length) return;
+			blocks.push({ type: 'p', text: paragraph.join(' ') });
+			paragraph = [];
 		}
+
+		function flushList() {
+			if (!list.length) return;
+			blocks.push({ type: 'ul', items: list });
+			list = [];
+		}
+
+		for (const rawLine of text.split('\n')) {
+			const line = rawLine.trim();
+
+			if (!line) {
+				flushParagraph();
+				flushList();
+				continue;
+			}
+
+			const heading = line.match(/^(#{2,4})\s+(.+)$/);
+			if (heading) {
+				flushParagraph();
+				flushList();
+				blocks.push({
+					type: 'heading',
+					level: Math.min(heading[1].length, 4) as 2 | 3 | 4,
+					text: heading[2]
+				});
+				continue;
+			}
+
+			const listItem = line.match(/^[-*]\s+(.+)$/);
+			if (listItem) {
+				flushParagraph();
+				list.push(listItem[1]);
+				continue;
+			}
+
+			flushList();
+			paragraph.push(line);
+		}
+
+		flushParagraph();
+		flushList();
 		return blocks;
 	}
 
@@ -59,9 +103,17 @@
 				</li>
 			{/each}
 		</ul>
+	{:else if b.type === 'heading'}
+		<svelte:element this={`h${b.level}`}>
+			{#each inline(b.text) as tok, ti (ti)}
+				{#if tok.kind === 'strong'}<strong>{tok.value}</strong>
+				{:else if tok.kind === 'em'}<em>{tok.value}</em>
+				{:else}{tok.value}{/if}
+			{/each}
+		</svelte:element>
 	{:else}
 		<p>
-			{#each inline(b.items[0]) as tok, ti (ti)}
+			{#each inline(b.text) as tok, ti (ti)}
 				{#if tok.kind === 'strong'}<strong>{tok.value}</strong>
 				{:else if tok.kind === 'em'}<em>{tok.value}</em>
 				{:else}{tok.value}{/if}

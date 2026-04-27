@@ -1,42 +1,39 @@
-# sv
+# Fitness Tracker App
 
-Everything you need to build a Svelte project, powered by [`sv`](https://github.com/sveltejs/cli).
+AI fitness coach with a Python/FastAPI backend and SvelteKit frontend.
 
-## Creating a project
+## Backend
 
-If you're seeing this, you've probably already done this step. Congrats!
+Python is managed with `uv` from the repository root.
 
-```sh
-# create a new project
-npx sv create my-app
-```
-
-To recreate this project with the same configuration:
+Create a local `.env` file with:
 
 ```sh
-# recreate this project
-bun x sv@0.15.1 create --template minimal --types ts --add prettier eslint tailwindcss="plugins:typography,forms" --install bun .
+GEMINI_API_KEY=your_key_here
+GEMINI_MODEL=gemini-3-flash-preview
+CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 ```
 
-## Developing
-
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
+Useful commands:
 
 ```sh
-npm run dev
-
-# or start the server and open the app in a new browser tab
-npm run dev -- --open
+uv run fastapi dev main.py
+uv run pytest
+uv run ruff check
+uv run ruff format
 ```
 
-## Building
+## Frontend
 
-To create a production version of your app:
+The SvelteKit app lives in `frontend/` and uses Bun.
+
+Set `PUBLIC_API_BASE_URL` when the FastAPI backend is not running on `http://localhost:8000`.
+
+Useful commands:
 
 ```sh
-npm run build
+cd frontend
+bun run format
+bun run lint
+bun run check
 ```
-
-You can preview the production build with `npm run preview`.
-
-> To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.

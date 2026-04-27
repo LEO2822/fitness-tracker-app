@@ -42,6 +42,13 @@ export interface AppState {
 export interface ChatMsg {
 	role: 'user' | 'coach';
 	content: string;
+	plan?: CoachPlan;
 	replaced?: boolean;
 	error?: boolean;
+}
+
+export interface CoachPlan {
+	focus: string;
+	next_steps: string[];
+	cautions: string[];
 }
