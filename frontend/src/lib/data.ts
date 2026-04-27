@@ -320,7 +320,13 @@ export function last14Days(activities: Activity[]): Activity[] {
 }
 
 export function defaultState(): AppState {
-	return { onboarded: false, profile: null, activities: [], seeded: false };
+	return {
+		onboarded: false,
+		profile: null,
+		activities: [],
+		seeded: false,
+		currentConversationId: null
+	};
 }
 
 export function asciiBars({

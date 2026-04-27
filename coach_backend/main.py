@@ -13,6 +13,7 @@ from coach_backend.db import get_session, get_session_or_none
 from coach_backend.db_models import Conversation, Message
 from coach_backend.models import (
     ChatRole,
+    CoachOutput,
     CoachRequest,
     CoachStreamEvent,
     ConversationCreate,
@@ -21,6 +22,7 @@ from coach_backend.models import (
     MessageOut,
     SafetyCheckRequest,
     SafetyStatus,
+    TextDelta,
 )
 from coach_backend.safety import post_check
 from coach_backend.service import CoachService, MissingGeminiApiKey
@@ -140,17 +142,24 @@ def create_app() -> FastAPI:
             )
 
         async def events() -> AsyncIterator[str]:
-            last_output = None
+            last_output: CoachOutput | None = None
+            text_buf: list[str] = []
             inner = service.stream_outputs(payload)
             try:
                 try:
-                    async for output in inner:
+                    async for item in inner:
                         if await request.is_disconnected():
                             return
-                        last_output = output
-                        yield encode_sse(
-                            CoachStreamEvent(type="partial", output=output)
-                        )
+                        if isinstance(item, TextDelta):
+                            text_buf.append(item.delta)
+                            yield encode_sse(
+                                CoachStreamEvent(type="text", delta=item.delta)
+                            )
+                        else:
+                            last_output = item
+                            yield encode_sse(
+                                CoachStreamEvent(type="partial", output=item)
+                            )
                 except MissingGeminiApiKey as exc:
                     yield encode_sse(CoachStreamEvent(type="error", message=str(exc)))
                     return
@@ -170,12 +179,27 @@ def create_app() -> FastAPI:
                         and session is not None
                         and payload.conversation_id is not None
                     ):
+                        accumulated = "".join(text_buf).strip() or last_output.reply
                         await repositories.append_message(
                             session,
                             conversation_id=payload.conversation_id,
                             role="coach",
-                            content=last_output.reply,
+                            content=accumulated,
                         )
+                        existing = await repositories.get_conversation(
+                            session, payload.conversation_id
+                        )
+                        if existing is not None and not existing.title:
+                            try:
+                                title = await service.generate_title(
+                                    payload.user_message, accumulated
+                                )
+                            except Exception:
+                                title = None
+                            if title:
+                                await repositories.set_conversation_title(
+                                    session, payload.conversation_id, title
+                                )
             finally:
                 await inner.aclose()
 
@@ -196,6 +220,19 @@ def create_app() -> FastAPI:
     ) -> ConversationOut:
         row = await repositories.create_conversation(session, title=payload.title)
         return _to_conversation_out(row)
+
+    @app.get("/api/conversations", response_model=list[ConversationOut])
+    async def list_conversations(
+        limit: int = 50,
+        offset: int = 0,
+        session: AsyncSession = Depends(get_session),
+    ) -> list[ConversationOut]:
+        rows = await repositories.list_conversations(
+            session,
+            limit=max(1, min(limit, 200)),
+            offset=max(0, offset),
+        )
+        return [_to_conversation_out(r) for r in rows]
 
     @app.post(
         "/api/conversations/{conversation_id}/messages",

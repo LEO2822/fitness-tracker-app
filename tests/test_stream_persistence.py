@@ -150,3 +150,78 @@ async def test_stream_with_unknown_conversation_returns_404(
         json=_payload("does-not-exist", "anything"),
     )
     assert response.status_code == 404
+
+
+from coach_backend.models import TextDelta  # noqa: E402
+from coach_backend.service import CoachStreamItem  # noqa: E402
+
+
+class StreamingTextCoachService(CoachService):
+    def __init__(self) -> None:
+        super().__init__(Settings(gemini_api_key="x"))
+
+    async def stream_outputs(
+        self, request: CoachRequest
+    ) -> AsyncGenerator[CoachStreamItem, None]:
+        for chunk in ("Hello ", "there, ", "Asha."):
+            yield TextDelta(delta=chunk)
+        yield CoachOutput(
+            reply="Hello there, Asha.",
+            plan=CoachPlan(focus="Easy aerobic", next_steps=["Warm up"], cautions=[]),
+            chips=["Next"],
+            safety=SafetyStatus(),
+        )
+
+
+@pytest.fixture
+async def text_stream_client(db_url: str) -> AsyncIterator[httpx.AsyncClient]:
+    from coach_backend.db import init_engine
+
+    init_engine(db_url)
+    app = create_app()
+    app.dependency_overrides[get_coach_service] = lambda: StreamingTextCoachService()
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        yield client
+
+
+@pytest.mark.anyio
+async def test_stream_emits_text_deltas_then_final(
+    text_stream_client: httpx.AsyncClient,
+) -> None:
+    response = await text_stream_client.post(
+        "/api/coach/stream", json=_payload(None, "Plan my week")
+    )
+    assert response.status_code == 200
+    body = response.text
+
+    assert "event: text" in body
+    text_blocks = [
+        block for block in body.strip().split("\n\n") if block.startswith("event: text")
+    ]
+    assert len(text_blocks) == 3
+    assert '"delta":"Hello "' in body
+    assert '"delta":"there, "' in body
+    assert '"delta":"Asha."' in body
+    assert "event: final" in body
+
+
+@pytest.mark.anyio
+async def test_stream_persists_accumulated_text_when_conversation_id_provided(
+    text_stream_client: httpx.AsyncClient,
+) -> None:
+    create = await text_stream_client.post("/api/conversations", json={})
+    convo_id = create.json()["id"]
+
+    response = await text_stream_client.post(
+        "/api/coach/stream",
+        json=_payload(convo_id, "How is my week looking?"),
+    )
+    assert response.status_code == 200
+
+    listing = await text_stream_client.get(f"/api/conversations/{convo_id}/messages")
+    body = listing.json()
+    assert [(m["role"], m["content"]) for m in body] == [
+        ("user", "How is my week looking?"),
+        ("coach", "Hello there, Asha."),
+    ]

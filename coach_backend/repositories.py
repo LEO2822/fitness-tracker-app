@@ -84,3 +84,28 @@ async def list_messages(
         .offset(offset)
     )
     return result.scalars().all()
+
+
+async def list_conversations(
+    session: AsyncSession, *, limit: int = 50, offset: int = 0
+) -> Sequence[Conversation]:
+    result = await session.execute(
+        select(Conversation)
+        .order_by(Conversation.updated_at.desc(), Conversation.id.asc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return result.scalars().all()
+
+
+async def set_conversation_title(
+    session: AsyncSession, conversation_id: str, title: str
+) -> Conversation | None:
+    convo = await get_conversation(session, conversation_id)
+    if convo is None:
+        return None
+    convo.title = title
+    convo.updated_at = _now()
+    await session.commit()
+    await session.refresh(convo)
+    return convo

@@ -6,7 +6,10 @@ function loadState(): AppState | null {
 	if (!browser) return null;
 	try {
 		const raw = localStorage.getItem(STORE_KEY);
-		if (raw) return JSON.parse(raw) as AppState;
+		if (raw) {
+			const parsed = JSON.parse(raw) as Partial<AppState>;
+			return { ...defaultState(), ...parsed } as AppState;
+		}
 	} catch {
 		/* noop */
 	}
@@ -43,6 +46,10 @@ class CoachStore {
 
 	setProfile(p: Profile) {
 		this.state.profile = p;
+	}
+
+	setCurrentConversationId(id: string | null) {
+		this.state.currentConversationId = id;
 	}
 
 	addActivity(a: Omit<Activity, 'id'> & { id?: string }) {

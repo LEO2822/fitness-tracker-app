@@ -65,9 +65,14 @@ class CoachOutput(BaseModel):
 
 
 class CoachStreamEvent(BaseModel):
-    type: Literal["partial", "final", "error"]
+    type: Literal["partial", "final", "error", "text"]
     output: CoachOutput | None = None
     message: str | None = None
+    delta: str | None = None
+
+
+class TextDelta(BaseModel):
+    delta: str
 
 
 class SafetyCheckRequest(BaseModel):

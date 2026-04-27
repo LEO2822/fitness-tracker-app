@@ -124,3 +124,32 @@ async def test_list_messages_unknown_conversation_returns_404(
 ) -> None:
     response = await app_client.get("/api/conversations/missing/messages")
     assert response.status_code == 404
+
+
+@pytest.mark.anyio
+async def test_list_conversations_returns_most_recently_updated_first(
+    app_client: httpx.AsyncClient,
+) -> None:
+    a = await app_client.post("/api/conversations", json={"title": "Older"})
+    b = await app_client.post("/api/conversations", json={"title": "Middle"})
+    c = await app_client.post("/api/conversations", json={"title": "Newest"})
+
+    response = await app_client.get("/api/conversations")
+    assert response.status_code == 200
+    body = response.json()
+    titles = [conv["title"] for conv in body]
+    ids = [conv["id"] for conv in body]
+    assert titles[:3] == ["Newest", "Middle", "Older"]
+    assert ids[:3] == [c.json()["id"], b.json()["id"], a.json()["id"]]
+
+
+@pytest.mark.anyio
+async def test_list_conversations_paginates(app_client: httpx.AsyncClient) -> None:
+    for i in range(5):
+        await app_client.post("/api/conversations", json={"title": f"c{i}"})
+    response = await app_client.get(
+        "/api/conversations", params={"limit": 2, "offset": 1}
+    )
+    body = response.json()
+    assert len(body) == 2
+    assert [c["title"] for c in body] == ["c3", "c2"]

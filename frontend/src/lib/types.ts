@@ -37,6 +37,7 @@ export interface AppState {
 	profile: Profile | null;
 	activities: Activity[];
 	seeded: boolean;
+	currentConversationId: string | null;
 }
 
 export interface ChatMsg {
