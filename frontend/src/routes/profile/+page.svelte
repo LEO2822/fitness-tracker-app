@@ -25,8 +25,8 @@
 		</div>
 		<ProfileSetup
 			initial={p}
-			onsave={(np) => {
-				store.setProfile(np);
+			onsave={async (np) => {
+				await store.setProfile(np);
 				editing = false;
 			}}
 			oncancel={p ? () => (editing = false) : null}
@@ -58,12 +58,12 @@
 
 		<div>
 			<h2 class="section">Data</h2>
-			<h3 class="sub">Local-first · stays in this browser</h3>
+			<h3 class="sub">Local-first · stored by the Python backend</h3>
 			<div class="card stack">
 				<div class="muted">
-					All your activity, profile, and chat history live in this browser's local storage. The
-					model receives only your profile and last 14 days of activity, and only when you ask it
-					something.
+					All your activity, profile, and coach history live in the local SQLite database behind
+					this app. The model receives your stored profile, activity log, and coach memory only when
+					you ask it something.
 				</div>
 				<div style="display: flex; gap: 8px; flex-wrap: wrap">
 					<button class="btn btn-ghost" onclick={() => store.exportData()}>
@@ -74,13 +74,13 @@
 					{/if}
 					<button
 						class="btn btn-ghost"
-						onclick={() => {
+						onclick={async () => {
 							if (
 								confirm(
-									'Permanently delete profile, activity log, and all local data? This cannot be undone.'
+									'Permanently delete profile, activity log, coach history, and all backend data? This cannot be undone.'
 								)
 							) {
-								store.wipeAll();
+								await store.wipeAll();
 								goto(resolve('/'));
 							}
 						}}

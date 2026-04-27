@@ -53,7 +53,7 @@
 		errors = [];
 	}
 
-	function save(e: SubmitEvent) {
+	async function save(e: SubmitEvent) {
 		e.preventDefault();
 		const errs: string[] = [];
 		const dur = parseInt(draft.duration, 10);
@@ -78,15 +78,15 @@
 			feeling: draft.feeling,
 			date: dt.toISOString()
 		};
-		if (editing === 'new') store.addActivity(payload);
-		else if (editing) store.updateActivity(editing, payload);
+		if (editing === 'new') await store.addActivity(payload);
+		else if (editing) await store.updateActivity(editing, payload);
 		editing = null;
 	}
 
-	function deleteHere() {
+	async function deleteHere() {
 		if (typeof editing === 'string' && editing !== 'new') {
 			if (confirm('Delete this entry?')) {
-				store.deleteActivity(editing);
+				await store.deleteActivity(editing);
 				editing = null;
 			}
 		}
@@ -150,7 +150,7 @@
 			>
 				<label class="field">
 					<span class="lab">Duration (min)</span>
-					<input type="number" min="1" max="600" bind:value={draft.duration} />
+					<input type="number" min="1" max={MAX_DURATION_MIN} bind:value={draft.duration} />
 				</label>
 				<label class="field">
 					<span class="lab">Date</span>
@@ -210,8 +210,8 @@
 						<button class="btn-link" onclick={() => startEdit(a)}>EDIT</button>
 						<button
 							class="btn-link"
-							onclick={() => {
-								if (confirm('Delete this entry?')) store.deleteActivity(a.id);
+							onclick={async () => {
+								if (confirm('Delete this entry?')) await store.deleteActivity(a.id);
 							}}
 						>
 							DEL

@@ -1,15 +1,8 @@
-import { env } from '$env/dynamic/public';
-import type { Activity, ChatMsg, CoachPlan, Profile } from './types';
+import { API_BASE_URL } from './api';
+import type { CoachPlan } from './types';
 
 export const DISCLAIMER =
 	"I'm an AI coach, not a medical professional. For pain, injury, or health conditions, please see a doctor.";
-
-interface AskCoachArgs {
-	profile: Profile;
-	activities: Activity[];
-	history: ChatMsg[];
-	userMessage: string;
-}
 
 export interface CoachOutput {
 	reply: string;
@@ -26,8 +19,6 @@ export interface CoachStreamEvent {
 	output?: CoachOutput;
 	message?: string;
 }
-
-const API_BASE_URL = env.PUBLIC_API_BASE_URL || 'http://localhost:8000';
 
 export async function postCheck(text: string): Promise<{ ok: boolean; why?: string }> {
 	const response = await fetch(`${API_BASE_URL}/api/coach/safety-check`, {
@@ -46,19 +37,17 @@ export async function postCheck(text: string): Promise<{ ok: boolean; why?: stri
 	return { ok: result.safe, why: result.reason };
 }
 
-export async function* askCoachStream(args: AskCoachArgs): AsyncGenerator<CoachStreamEvent> {
+export async function* askCoachStream(
+	userMessage: string,
+	conversationId: string
+): AsyncGenerator<CoachStreamEvent> {
 	const response = await fetch(`${API_BASE_URL}/api/coach/stream`, {
 		method: 'POST',
 		headers: {
 			'Content-Type': 'application/json',
 			Accept: 'text/event-stream'
 		},
-		body: JSON.stringify({
-			profile: args.profile,
-			activities: args.activities,
-			history: args.history.map(({ role, content }) => ({ role, content })),
-			userMessage: args.userMessage
-		})
+		body: JSON.stringify({ userMessage, conversationId })
 	});
 
 	if (!response.ok || !response.body) {
@@ -90,8 +79,9 @@ export async function* askCoachStream(args: AskCoachArgs): AsyncGenerator<CoachS
 function parseSseEvent(block: string): CoachStreamEvent | null {
 	const data = block
 		.split('\n')
-		.find((line) => line.startsWith('data: '))
-		?.slice(6);
+		.filter((line) => line.startsWith('data:'))
+		.map((line) => line.replace(/^data: ?/, ''))
+		.join('\n');
 
 	if (!data) return null;
 	return JSON.parse(data) as CoachStreamEvent;

@@ -31,6 +31,24 @@ class Activity(BaseModel):
     feeling: Feeling
 
 
+class ActivityCreate(BaseModel):
+    date: str = Field(min_length=8, max_length=32)
+    type: ActivityType
+    description: str = Field(min_length=1, max_length=240)
+    duration: int = Field(ge=1, le=480)
+    intensity: int = Field(ge=1, le=5)
+    feeling: Feeling
+
+
+class ActivityUpdate(BaseModel):
+    date: str | None = Field(default=None, min_length=8, max_length=32)
+    type: ActivityType | None = None
+    description: str | None = Field(default=None, min_length=1, max_length=240)
+    duration: int | None = Field(default=None, ge=1, le=480)
+    intensity: int | None = Field(default=None, ge=1, le=5)
+    feeling: Feeling | None = None
+
+
 class ChatMessage(BaseModel):
     role: ChatRole
     content: str = Field(min_length=1, max_length=4000)
@@ -41,6 +59,13 @@ class CoachRequest(BaseModel):
     activities: list[Activity] = Field(default_factory=list, max_length=120)
     history: list[ChatMessage] = Field(default_factory=list, max_length=24)
     user_message: str = Field(min_length=1, max_length=1200, alias="userMessage")
+
+
+class CoachStreamRequest(BaseModel):
+    user_message: str = Field(min_length=1, max_length=1200, alias="userMessage")
+    conversation_id: str | None = Field(
+        default=None, min_length=1, max_length=80, alias="conversationId"
+    )
 
 
 class SafetyStatus(BaseModel):
@@ -61,10 +86,46 @@ class CoachOutput(BaseModel):
     safety: SafetyStatus = Field(default_factory=SafetyStatus)
 
 
+class CoachMemorySummary(BaseModel):
+    summary: str = Field(default="", max_length=1600)
+
+
 class CoachStreamEvent(BaseModel):
     type: Literal["partial", "final", "error"]
     output: CoachOutput | None = None
     message: str | None = None
+
+
+class ChatHistoryMessage(BaseModel):
+    id: str
+    conversation_id: str = Field(alias="conversationId")
+    role: ChatRole
+    content: str
+    plan: CoachPlan | None = None
+    chips: list[str] | None = None
+    safety: SafetyStatus | None = None
+
+
+class CoachConversation(BaseModel):
+    id: str
+    title: str
+    updated_at: str = Field(alias="updatedAt")
+    message_count: int = Field(alias="messageCount")
+
+
+class AppState(BaseModel):
+    onboarded: bool = False
+    profile: Profile | None = None
+    activities: list[Activity] = Field(default_factory=list)
+    seeded: bool = False
+
+
+class ExportData(BaseModel):
+    state: AppState
+    coach_history: list[ChatHistoryMessage] = Field(
+        default_factory=list, alias="coachHistory"
+    )
+    coach_summary: str = Field(default="", alias="coachSummary")
 
 
 class SafetyCheckRequest(BaseModel):

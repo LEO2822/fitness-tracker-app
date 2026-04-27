@@ -6,7 +6,6 @@
 	import { store } from '$lib/store.svelte';
 	import type { ChatMsg } from '$lib/types';
 
-	let history = $state<ChatMsg[]>([]);
 	let chips = $state<string[]>([
 		"How's my week looking?",
 		'What should I do tomorrow?',
@@ -14,10 +13,16 @@
 	]);
 	let pending = $state(false);
 	let draft = $state('');
+	let historyOpen = $state(false);
 	let scroller: HTMLDivElement | null = $state(null);
 
 	const profile = $derived(store.state.profile);
 	const activities = $derived(store.state.activities);
+	const history = $derived(store.coachHistory);
+	const conversations = $derived(store.coachConversations);
+	const activeConversation = $derived(
+		conversations.find((conversation) => conversation.id === store.activeConversationId)
+	);
 	const goalLabel = $derived(
 		(GOALS.find((g) => g.id === profile?.goal)?.label ?? '—').toUpperCase()
 	);
@@ -28,19 +33,13 @@
 		if (!t || pending || !profile) return;
 		draft = '';
 		pending = true;
-		const priorHistory = history;
 		const userMsg: ChatMsg = { role: 'user', content: t };
-		history = [...history, userMsg, { role: 'coach', content: '' }];
+		store.coachHistory = [...history, userMsg, { role: 'coach', content: '' }];
 		await tick();
 		scrollToBottom();
 
 		try {
-			for await (const event of askCoachStream({
-				profile,
-				activities,
-				history: priorHistory,
-				userMessage: t
-			})) {
+			for await (const event of askCoachStream(t, store.activeConversationId)) {
 				if (event.type === 'error') throw new Error(event.message);
 				if (event.output) {
 					applyCoachOutput(event.output);
@@ -48,11 +47,13 @@
 					scrollToBottom();
 				}
 			}
+			await store.refreshCoachHistory();
+			await store.refreshCoachConversations();
 		} catch (error) {
 			const message =
 				error instanceof Error && error.message ? error.message : 'Try again in a moment.';
-			history = [
-				...history.slice(0, -1),
+			store.coachHistory = [
+				...store.coachHistory.slice(0, -1),
 				{
 					role: 'coach',
 					content: `I couldn't reach the model just now. ${message}\n\n${DISCLAIMER}`,
@@ -67,8 +68,8 @@
 	}
 
 	function applyCoachOutput(output: CoachOutput) {
-		history = [
-			...history.slice(0, -1),
+		store.coachHistory = [
+			...store.coachHistory.slice(0, -1),
 			{
 				role: 'coach',
 				content: output.reply,
@@ -87,17 +88,73 @@
 		e.preventDefault();
 		send();
 	}
+
+	async function newChat() {
+		if (pending) return;
+		historyOpen = false;
+		await store.startNewCoachChat();
+	}
+
+	async function selectConversation(conversationId: string) {
+		if (pending) return;
+		historyOpen = false;
+		await store.selectCoachConversation(conversationId);
+		await tick();
+		scrollToBottom();
+	}
 </script>
 
 <aside class="coach-panel">
 	<div class="coach-panel-head">
-		<div class="meta">AI COACH</div>
+		<div class="coach-panel-toolbar">
+			<div>
+				<div class="meta">AI COACH</div>
+				{#if activeConversation}
+					<div class="coach-panel-context">{activeConversation.title}</div>
+				{/if}
+			</div>
+			<div class="coach-panel-actions">
+				<button
+					type="button"
+					class="icon-btn"
+					aria-label="New chat"
+					disabled={pending}
+					onclick={newChat}
+				>
+					+
+				</button>
+				<button
+					type="button"
+					class="icon-btn"
+					aria-label="Open chat history"
+					aria-expanded={historyOpen}
+					disabled={pending || conversations.length === 0}
+					onclick={() => (historyOpen = !historyOpen)}
+				>
+					≡
+				</button>
+			</div>
+		</div>
 		<h2 class="coach-panel-title">Coach.</h2>
 		<div class="kv coach-panel-kv">
 			<div>LVL <b>{profile?.level ?? '—'}</b></div>
 			<div>GOAL <b>{goalLabel}</b></div>
 			<div>14D <b>{sessionCount}</b></div>
 		</div>
+		{#if historyOpen}
+			<div class="coach-history-menu">
+				{#each conversations as conversation (conversation.id)}
+					<button
+						type="button"
+						class:active={conversation.id === store.activeConversationId}
+						onclick={() => selectConversation(conversation.id)}
+					>
+						<span>{conversation.title}</span>
+						<small>{conversation.messageCount} msgs</small>
+					</button>
+				{/each}
+			</div>
+		{/if}
 	</div>
 
 	<div bind:this={scroller} class="chat coach-panel-chat">

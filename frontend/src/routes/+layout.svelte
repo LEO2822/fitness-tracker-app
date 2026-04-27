@@ -14,7 +14,28 @@
 
 <svelte:head><link rel="icon" href={favicon} /></svelte:head>
 
-{#if !store.state.onboarded}
+{#if store.loading || !store.ready}
+	<div class="shell">
+		<Topnav />
+		<main>
+			<div class="page-head">
+				<div>
+					<div class="meta">{store.error ? 'BACKEND OFFLINE' : 'LOADING'}</div>
+					<h1 class="display">{store.error ? 'Backend needed.' : 'Loading.'}</h1>
+					<div class="muted" style="margin-top: 12px; max-width: 560px">
+						{store.error
+							? store.error
+							: 'Loading your profile, activity log, and coach history from the local backend.'}
+					</div>
+				</div>
+				{#if store.error}
+					<button class="btn btn-ghost" onclick={() => store.init()}>Retry</button>
+				{/if}
+			</div>
+		</main>
+		<Footer />
+	</div>
+{:else if !store.state.onboarded}
 	<EthicsModal onaccept={() => store.acceptEthics()} />
 {:else if !store.state.profile}
 	<div class="shell">
@@ -30,6 +51,12 @@
 				</div>
 				<button class="btn btn-ghost" onclick={() => store.loadDemo()}>Load Demo Profile</button>
 			</div>
+			{#if store.error}
+				<div class="banner warn" style="margin-top: 24px">
+					<div class="ico">API</div>
+					<div>{store.error}</div>
+				</div>
+			{/if}
 			<ProfileSetup onsave={(p) => store.setProfile(p)} />
 		</main>
 		<Footer />

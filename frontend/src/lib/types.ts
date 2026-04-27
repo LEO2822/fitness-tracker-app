@@ -40,9 +40,16 @@ export interface AppState {
 }
 
 export interface ChatMsg {
+	id?: string;
+	conversationId?: string;
 	role: 'user' | 'coach';
 	content: string;
 	plan?: CoachPlan;
+	chips?: string[];
+	safety?: {
+		safe: boolean;
+		reason?: string;
+	};
 	replaced?: boolean;
 	error?: boolean;
 }
@@ -51,4 +58,11 @@ export interface CoachPlan {
 	focus: string;
 	next_steps: string[];
 	cautions: string[];
+}
+
+export interface CoachConversation {
+	id: string;
+	title: string;
+	updatedAt: string;
+	messageCount: number;
 }

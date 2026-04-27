@@ -323,6 +323,16 @@ input[type='date']::-webkit-calendar-picker-indicator {
 	margin-left: auto;
 	padding-left: 16px;
 }
+.nav-logout {
+	color: var(--fg-50);
+	font-family: var(--mono);
+	font-size: 12px;
+	text-transform: uppercase;
+	letter-spacing: 1px;
+}
+.nav-logout:hover {
+	color: var(--fg);
+}
 
 main {
 	padding: 32px var(--pad-x) 80px;
@@ -418,6 +428,101 @@ main.split .split-aside {
 	padding: 16px 20px 12px;
 	border-bottom: 1px solid var(--fg-10);
 	flex-shrink: 0;
+	position: relative;
+}
+.coach-panel-toolbar {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+}
+.coach-panel-context {
+	margin-top: 2px;
+	max-width: 220px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--fg-30);
+	font-family: var(--mono);
+	font-size: 10px;
+	text-transform: uppercase;
+	letter-spacing: 1px;
+}
+.coach-panel-actions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.icon-btn {
+	width: 28px;
+	height: 28px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border: 1px solid var(--fg-10);
+	background: transparent;
+	color: var(--fg-50);
+	font-family: var(--mono);
+	font-size: 16px;
+	line-height: 1;
+	cursor: pointer;
+	transition:
+		border-color 0.15s ease,
+		color 0.15s ease,
+		background-color 0.15s ease,
+		opacity 0.15s ease;
+}
+.icon-btn:hover,
+.icon-btn[aria-expanded='true'] {
+	border-color: var(--fg-30);
+	color: var(--fg);
+	background: var(--fg-05);
+}
+.icon-btn[disabled] {
+	opacity: 0.25;
+	cursor: not-allowed;
+}
+.coach-history-menu {
+	position: absolute;
+	top: 48px;
+	right: 20px;
+	z-index: 10;
+	width: min(280px, calc(100% - 40px));
+	max-height: 260px;
+	overflow-y: auto;
+	border: 1px solid var(--fg-20);
+	background: var(--bg);
+	box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+}
+.coach-history-menu button {
+	width: 100%;
+	display: grid;
+	gap: 4px;
+	padding: 10px 12px;
+	border: 0;
+	border-bottom: 1px solid var(--fg-10);
+	background: transparent;
+	color: var(--fg-70);
+	text-align: left;
+	cursor: pointer;
+}
+.coach-history-menu button:hover,
+.coach-history-menu button.active {
+	color: var(--fg);
+	background: var(--fg-08);
+}
+.coach-history-menu span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 13px;
+}
+.coach-history-menu small {
+	color: var(--fg-30);
+	font-family: var(--mono);
+	font-size: 10px;
+	text-transform: uppercase;
+	letter-spacing: 1px;
 }
 .coach-panel-title {
 	font-family: var(--mono);

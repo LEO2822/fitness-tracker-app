@@ -2,7 +2,7 @@
 	import Modal from './Modal.svelte';
 
 	interface Props {
-		onaccept: () => void;
+		onaccept: () => void | Promise<void>;
 	}
 	let { onaccept }: Props = $props();
 </script>

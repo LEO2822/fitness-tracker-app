@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { store } from '$lib/store.svelte';
 
 	type Route = '/' | '/log' | '/progress' | '/guardrails' | '/profile';
 
@@ -31,4 +32,11 @@
 			</a>
 		{/each}
 	</div>
+	{#if store.ready && store.state.onboarded}
+		<div class="right">
+			<button class="btn btn-link nav-logout" type="button" onclick={() => store.logout()}>
+				Logout
+			</button>
+		</div>
+	{/if}
 </nav>
