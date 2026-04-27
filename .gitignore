@@ -39,3 +39,25 @@ data/
 *.db-journal
 *.db-wal
 *.db-shm
+
+# Coverage
+coverage/
+.coverage
+htmlcov/
+
+# Type-checker caches
+.mypy_cache/
+.ty_cache/
+
+# Logs
+*.log
+npm-debug.log*
+bun-debug.log*
+
+# Editors
+.idea/
+.vscode/
+
+# Local registry / package-manager configs (may contain auth tokens)
+.npmrc
+frontend/.npmrc
